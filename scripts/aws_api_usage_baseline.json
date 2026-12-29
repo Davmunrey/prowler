@@ -10,6 +10,17 @@
       "arn:aws:": 1
     }
   },
+  "gcp-single-page-call": {
+    "prowler/providers/gcp/gcp_provider.py": {
+      "regions.list": 1
+    },
+    "prowler/providers/gcp/services/iam/iam_service.py": {
+      "organizations.contacts.list": 1
+    },
+    "prowler/providers/gcp/services/monitoring/monitoring_service.py": {
+      "projects.timeSeries.list": 2
+    }
+  },
   "single-page-call": {
     "prowler/providers/aws/lib/cloudtrail_timeline/cloudtrail_timeline.py": {
       "lookup_events": 1
@@ -148,6 +159,27 @@
     },
     "prowler/providers/aws/services/wellarchitected/wellarchitected_service.py": {
       "list_workloads": 1
+    }
+  },
+  "single-page-request": {
+    "prowler/providers/alibabacloud/services/ecs/ecs_service.py": {
+      "DescribeSecurityGroupAttributeRequest": 2
+    },
+    "prowler/providers/alibabacloud/services/vpc/vpc_service.py": {
+      "DescribeFlowLogsRequest": 1
+    },
+    "prowler/providers/huaweicloud/services/elb/elb_service.py": {
+      "ListLoadBalancersRequest": 1
+    },
+    "prowler/providers/huaweicloud/services/rds/rds_service.py": {
+      "ListInstancesRequest": 1
+    },
+    "prowler/providers/huaweicloud/services/vpc/vpc_service.py": {
+      "ListSecurityGroupsRequest": 1,
+      "ListVpcsRequest": 1
+    },
+    "prowler/providers/huaweicloud/services/waf/waf_service.py": {
+      "ListInstanceRequest": 1
     }
   }
 }

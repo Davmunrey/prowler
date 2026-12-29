@@ -1,3 +1,4 @@
+import ast
 import json
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -26,7 +27,7 @@ guard = load_guard_module()
 
 
 def write_service(root, body):
-    path = root / guard.AWS_PROVIDER / "services" / "iam" / "iam_service.py"
+    path = root / guard.PROVIDERS / "aws" / "services" / "iam" / "iam_service.py"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(SERVICE.format(body=body))
     (root / "scripts").mkdir(exist_ok=True)
@@ -94,3 +95,77 @@ def test_repository_baseline_is_sorted():
 
     for files in baseline.values():
         assert list(files) == sorted(files)
+
+
+GCP_SERVICE = """
+class GKE(GCPService):
+    def __init__(self, provider):
+        super().__init__({init})
+
+    def _list(self):
+        {body}
+"""
+
+
+@pytest.mark.parametrize(
+    "init, body, expected",
+    [
+        ("'compute', provider", "self.client.zones().list(project=p)", 1),
+        (
+            "'compute', provider",
+            "r = self.client.zones().list(project=p); self.client.zones().list_next(r, s)",
+            0,
+        ),
+        # Resource kept in a variable
+        ("'compute', provider", "z = self.client.zones(); z.list(project=p)", 1),
+        (
+            "'compute', provider",
+            "z = self.client.zones(); z.list(project=p); z.list_next(r, s)",
+            0,
+        ),
+        # Method without pages
+        ("'compute', provider", "self.client.zones().get(zone=z)", 0),
+        (
+            "'container', provider",
+            "self.client.projects().zones().clusters().list()",
+            0,
+        ),
+        # The API version decides which methods exist
+        (
+            "'cloudfunctions', provider, api_version='v2'",
+            "self.client.projects().locations().functions().list(parent=p)",
+            1,
+        ),
+        # Service named after the class
+        ("__class__.__name__, provider", "self.client.projects().list()", 0),
+    ],
+)
+def test_find_gcp_single_page_calls(init, body, expected):
+    tree = ast.parse(GCP_SERVICE.format(init=init, body=body))
+
+    assert len(guard.find_gcp_single_page_calls(tree)) == expected
+
+
+ALIBABA = "from alibabacloud_vpc20160428 import models as m\n"
+HUAWEI = "from huaweicloudsdkvpc.v2 import ListVpcsRequest\n"
+
+
+@pytest.mark.parametrize(
+    "imports, body, expected",
+    [
+        (ALIBABA, "client.describe_vpcs(m.DescribeVpcsRequest())", 1),
+        (ALIBABA, "client.describe_vpcs(m.DescribeVpcsRequest(page_number=n))", 0),
+        (ALIBABA, "self._iterate_pages(f, m.DescribeVpcsRequest())", 0),
+        # Request without pages
+        (ALIBABA, "client.f(m.DescribeVpcAttributeRequest())", 0),
+        (HUAWEI, "client.list_vpcs(ListVpcsRequest())", 1),
+        (HUAWEI, "client.list_vpcs(ListVpcsRequest(limit=50))", 1),
+        (HUAWEI, "r = ListVpcsRequest(); r.marker = m; client.list_vpcs(r)", 0),
+        # Same name from another module
+        ("", "client.list_vpcs(ListVpcsRequest())", 0),
+    ],
+)
+def test_find_single_page_requests(imports, body, expected):
+    tree = ast.parse(f"{imports}def _list(self, client):\n    {body}\n")
+
+    assert len(guard.find_single_page_requests(tree)) == expected
