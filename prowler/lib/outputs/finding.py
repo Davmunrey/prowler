@@ -127,7 +127,7 @@ class Finding(BaseModel):
         output_data.update(common_finding_data)
 
         try:
-            output_data["compliance"] = check_output.compliance
+            output_data["compliance"] = check_output.compliance or {}
         except AttributeError:
             bulk_checks_metadata = {}
             if hasattr(output_options, "bulk_checks_metadata"):
@@ -612,18 +612,19 @@ class Finding(BaseModel):
     @staticmethod
     def _load_resource_metadata(resource, metadata_cache: dict | None) -> dict:
         """Parse the stored metadata once per resource when a cache is given."""
+        raw_metadata = resource.metadata or "{}"
         if metadata_cache is None:
-            return json.loads(resource.metadata)
+            return json.loads(raw_metadata)
         if resource.id in metadata_cache:
             return metadata_cache[resource.id]
 
-        metadata_size = len(resource.metadata)
+        metadata_size = len(raw_metadata)
         if metadata_size > RESOURCE_METADATA_WARNING_SIZE:
             logger.warning(
                 f"Resource {resource.id} ({resource.uid}) has {metadata_size} characters of metadata"
             )
 
-        metadata = json.loads(resource.metadata)
+        metadata = json.loads(raw_metadata)
         metadata_cache[resource.id] = metadata
         return metadata
 
@@ -655,7 +656,8 @@ class Finding(BaseModel):
         finding.resource_arn = resource.uid
         finding.resource_name = resource.name
         finding.resource = cls._load_resource_metadata(resource, metadata_cache)
-        finding.resource_details = resource.details
+        finding.resource_details = resource.details or ""
+        finding.status_extended = finding.status_extended or ""
 
         finding.resource_id = resource.name if provider.type == "aws" else resource.uid
 
@@ -696,6 +698,9 @@ class Finding(BaseModel):
             Description=finding.check_metadata["description"],
             Risk=finding.check_metadata["risk"],
             RelatedUrl=finding.check_metadata["relatedurl"],
+            # Findings stored before these fields existed do not have them
+            AdditionalURLs=finding.check_metadata.get("additionalurls") or [],
+            ResourceGroup=finding.check_metadata.get("resourcegroup") or "",
             Remediation=Remediation(
                 Recommendation=Recommendation(
                     Text=finding.check_metadata["remediation"]["recommendation"][
